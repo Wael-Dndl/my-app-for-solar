@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>أداة تصميم الطاقة الشمسية</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f9fafb; color: #1f2937; margin: 0; padding: 20px; }
+    .card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 15px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    .btn { background: #f59e0b; color: white; border: none; padding: 14px; border-radius: 8px; width: 100%; font-size: 16px; cursor: pointer; margin-bottom: 10px; font-weight: bold; }
+    .btn-secondary { background: #fff; color: #1f2937; border: 2px solid #e5e7eb; }
+    label { display: block; margin-top: 12px; font-weight: bold; font-size: 14px; }
+    input, select { width: 100%; padding: 10px; margin-top: 6px; border: 1px solid #d1d5db; border-radius: 8px; box-sizing: border-box; font-size: 15px; }
+    .hidden { display: none; }
+    h1, h2 { text-align: center; }
+    .result-val { font-size: 24px; font-weight: bold; color: #d97706; text-align: center; margin-top: 10px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .badge { display: inline-block; background: #f59e0b; color: white; padding: 4px 10px; border-radius: 20px; font-size: 12px; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+
+  <!-- شاشة اختيار الدور -->
+  <div id="screen-role">
+    <h1>أداة الطاقة الشمسية</h1>
+    <p style="text-align:center; color:#6b7280;">اختر نوع المستخدم</p>
+    <div class="card">
+      <button class="btn" onclick="selectRole('homeowner')">🏠 صاحب المنزل</button>
+      <button class="btn" onclick="selectRole('technician')">🔧 الفني</button>
+      <button class="btn" onclick="selectRole('engineer')">📐 المهندس</button>
+    </div>
+  </div>
+
+  <!-- شاشة التطبيق -->
+  <div id="screen-app" class="hidden">
+    <div class="card">
+      <span id="role-badge" class="badge"></span>
+      <button class="btn btn-secondary" onclick="resetRole()" style="float:left; width:auto; padding:4px 12px; font-size:12px;">تغيير الدور</button>
+      <h2>تصميم جديد</h2>
+
+      <label>خط العرض (Latitude)</label>
+      <input type="number" id="lat" value="33.5138" step="0.0001">
+
+      <label>خط الطول (Longitude)</label>
+      <input type="number" id="lon" value="36.2765" step="0.0001">
+
+      <div id="fields-extra"></div>
+
+      <button class="btn" onclick="calculate()" style="margin-top:15px;">احسب الإنتاج</button>
+    </div>
+
+    <div class="card" id="result-card" style="display:none;">
+      <h2>النتيجة</h2>
+      <div id="result-text" class="result-val"></div>
+      <p id="result-note" style="text-align:center; color:#6b7280; font-size:13px;"></p>
+    </div>
+  </div>
+
+  <script>
+    let currentRole = 'homeowner';
+
+    function selectRole(role) {
+      currentRole = role;
+      localStorage.setItem('solar_role', role);
+      document.getElementById('screen-role').classList.add('hidden');
+      document.getElementById('screen-app').classList.remove('hidden');
+
+      const labels = { homeowner: 'صاحب المنزل', technician: 'الفني', engineer: 'المهندس' };
+      document.getElementById('role-badge').innerText = labels[role];
+
+      const extra = document.getElementById('fields-extra');
+      extra.innerHTML = '';
+
+      if (role === 'homeowner') {
+        extra.innerHTML = `
+          <label>فاتورة الكهرباء الشهرية (دولار)</label>
+          <input type="number" id="bill" value="50">
+        `;
+      } else if (role === 'technician') {
+        extra.innerHTML = `
+          <label>القدرة (kW)</label>
+          <input type="number" id="power" value="5">
+          <div class="row">
+            <div><label>الميل (°)</label><input type="number" id="tilt" value="30"></div>
+            <div><label>الاتجاه (°)</label><input type="number" id="azimuth" value="180"></div>
+          </div>
+        `;
+      } else {
+        extra.innerHTML = `
+          <label>القدرة (kW)</label>
+          <input type="number" id="power" value="5">
+          <div class="row">
+            <div><label>الميل (°)</label><input type="number" id="tilt" value="30"></div>
+            <div><label>الاتجاه (°)</label><input type="number" id="azimuth" value="180"></div>
+          </div>
+          <div class="row">
+            <div><label>الخسائر (%)</label><input type="number" id="losses" value="14"></div>
+            <div><label>كفاءة العاكس (%)</label><input type="number" id="inv" value="96"></div>
+          </div>
+        `;
+      }
+    }
+
+    function resetRole() {
+      localStorage.removeItem('solar_role');
+      document.getElementById('screen-app').classList.add('hidden');
+      document.getElementById('screen-role').classList.remove('hidden');
+      document.getElementById('result-card').style.display = 'none';
+    }
+
+    async function calculate() {
+      const lat = document.getElementById('lat').value;
+      const lon = document.getElementById('lon').value;
+
+      let peakpower = 5;
+      let tilt = 30;
+      let azimuth = 180;
+      let loss = 14;
+
+      if (currentRole === 'homeowner') {
+        const bill = parseFloat(document.getElementById('bill').value || 50);
+        peakpower = Math.round((bill / 0.12 / 1500 * 12) * 10) / 10;
+        if (peakpower < 1) peakpower = 1;
+      } else {
+        peakpower = parseFloat(document.getElementById('power').value || 5);
+        tilt = parseFloat(document.getElementById('tilt').value || 30);
+        azimuth = parseFloat(document.getElementById('azimuth').value || 180);
+        if (currentRole === 'engineer') {
+          loss = parseFloat(document.getElementById('losses').value || 14);
+        }
+      }
+
+      const resultCard = document.getElementById('result-card');
+      const resultText = document.getElementById('result-text');
+      const resultNote = document.getElementById('result-note');
+      resultCard.style.display = 'block';
+      resultText.innerText = 'جاري الحساب...';
+      resultNote.innerText = '';
+
+      const url = `https://re.jrc.ec.europa.eu/api/v5_2/PVcalc?lat=${lat}&lon=${lon}&peakpower=${peakpower}&loss=${loss}&angle=${tilt}&aspect=${azimuth}&outputformat=json`;
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        const yearly = Math.round(data.outputs.totals.fixed.E_y);
+        const cost = Math.round(peakpower * 1000 * 1.2);
+        const payback = (cost / (yearly * 0.12)).toFixed(1);
+
+        resultText.innerText = `${yearly} kWh / سنة`;
+        resultNote.innerText = `القدرة المقدرة: ${peakpower} kW | التكلفة التقريبية: $${cost} | فترة الاسترداد: ${payback} سنة`;
+      } catch (e) {
+        resultText.innerText = 'خطأ في الاتصال';
+        resultNote.innerText = 'تأكد من اتصالك بالإنترنت';
+      }
+    }
+
+    // استعادة الدور المحفوظ
+    window.onload = () => {
+      const saved = localStorage.getItem('solar_role');
+      if (saved) selectRole(saved);
+    };
+  </script>
+</body>
+</html>
