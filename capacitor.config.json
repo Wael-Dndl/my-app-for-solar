@@ -1,10 +1,5 @@
 {
   "appId": "com.solar.design",
   "appName": "Solar Design",
-  "webDir": "www",
-  "plugins": {
-    "CapacitorHttp": {
-      "enabled": true
-    }
-  }
+  "webDir": "www"
 }
